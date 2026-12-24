@@ -2,7 +2,7 @@
 
 All notable changes to HeyEQQ are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.4.2] - 2026-12-24
 
 ### Fixed
 - HeyEQQ kept the audio device running after playback stopped, which stopped the Mac from going to sleep on its own.
@@ -46,6 +46,8 @@ All notable changes to HeyEQQ are listed here. Versions follow [Semantic Version
 - AutoEQ and Equalizer APO import/export.
 - Bypass hotkey, spectrum analyzer and launch at login.
 
+[0.4.2]: https://github.com/mohammadmotallebi/HeyEQQ/releases/tag/v0.4.2
+[0.4.1]: https://github.com/mohammadmotallebi/HeyEQQ/releases/tag/v0.4.1
 [0.4.0]: https://github.com/mohammadmotallebi/HeyEQQ/releases/tag/v0.4.0
 [0.3.0]: https://github.com/mohammadmotallebi/HeyEQQ/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mohammadmotallebi/HeyEQQ/commit/f057c90
