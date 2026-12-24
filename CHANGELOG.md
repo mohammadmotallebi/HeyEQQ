@@ -2,6 +2,12 @@
 
 All notable changes to HeyEQQ are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+- HeyEQQ kept the audio device running after playback stopped, which stopped the Mac from going to sleep on its own.
+  It now goes idle after 30 seconds without audio and wakes when something plays.
+
 ## [0.4.1] - 2026-11-27
 
 ### Fixed

@@ -330,16 +330,31 @@ public final class EQEngine: @unchecked Sendable {
         }
     }
 
-    /// Every 0.5 s: feedback guard. Every 2 s: logs callback rate, buffer layout and levels
+    /// Auto-start only waits for audio once per start; after that IO runs forever, even in silence,
+    /// and keeps the Mac awake. So go back to waiting when nothing is playing.
+    private func rearmIfIdle() {
+        guard !AudioProcessCatalog.all().contains(where: \.isRunningOutput) else { return }
+        do {
+            for pipeline in appPipelines.values { try pipeline.rearm() }
+            try mainPipeline?.rearm()
+            log.notice("idle: waiting for audio")
+        } catch {
+            log.error("re-arm failed: \(String(describing: error), privacy: .public)")
+            scheduleRebuild(force: true)
+        }
+    }
+
+    /// Every 0.5 s: feedback guard and idle check. Every 2 s while audio runs: logs callback rate, buffer layout and levels
     /// (`/usr/bin/log stream --predicate 'subsystem == "com.heyeqq.app"'`).
     private func startDiagnostics() {
-        var tick = 0, calls = 0, inPeakMax = 0, outPeakMax = 0, limiterMin = 1000, hotWindows = 0
+        var tick = 0, calls = 0, inPeakMax = 0, outPeakMax = 0, limiterMin = 1000, hotWindows = 0, silentWindows = 0
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
         timer.setEventHandler { [weak self] in
             guard let self, let p = self.mainPipeline?.processor else { return }
             let inPeak = p.diagInputPeak.exchange(0, ordering: .relaxed)
-            calls += p.callbackCount.exchange(0, ordering: .relaxed)
+            let newCalls = p.callbackCount.exchange(0, ordering: .relaxed)
+            calls += newCalls
             inPeakMax = max(inPeakMax, inPeak)
             outPeakMax = max(outPeakMax, p.diagOutputPeak.exchange(0, ordering: .relaxed))
             limiterMin = min(limiterMin, p.diagLimiterGain.exchange(1000, ordering: .relaxed))
@@ -354,8 +369,18 @@ public final class EQEngine: @unchecked Sendable {
                 return
             }
 
+            // The app counters are only reset by the log below, so just look at them here.
+            let apps = self.appPipelines.values.compactMap(\.processor)
+            let ioRunning = newCalls > 0 || apps.contains { $0.callbackCount.load(ordering: .relaxed) > 0 }
+            let silent = inPeak == 0 && apps.allSatisfy { $0.diagInputPeak.load(ordering: .relaxed) == 0 }
+            silentWindows = ioRunning && silent ? silentWindows + 1 : 0
+            if silentWindows >= Self.idleWindows {
+                silentWindows = 0
+                self.rearmIfIdle()
+            }
+
             tick += 1
-            if tick % 4 == 0 {
+            if tick % 4 == 0, calls > 0 || ioRunning {
                 let inL = p.inputLayout.load(ordering: .relaxed), outL = p.outputLayout.load(ordering: .relaxed)
                 self.log.notice("diag main callbacks/2s=\(calls) in=\(inL >> 16)buf/\(inL & 0xFFFF)ch out=\(outL >> 16)buf/\(outL & 0xFFFF)ch inPeak=\(inPeakMax) outPeak=\(outPeakMax) limiterGain=\(limiterMin)")
                 for (app, pipeline) in self.appPipelines {
@@ -373,6 +398,9 @@ public final class EQEngine: @unchecked Sendable {
     static let feedbackPeakThreshold = 1_800
     /// Consecutive 0.5 s windows above the threshold before stopping (2 s).
     static let feedbackWindows = 4
+
+    /// Consecutive silent 0.5 s windows before going back to waiting for audio (30 s).
+    static let idleWindows = 60
 
     /// Full-channel capture only makes sense when apps are actually playing to this device
     /// (it's the system default) and it has more than two channels on its first stream.

@@ -109,6 +109,14 @@ public final class SystemAudioTap {
         try check(AudioDeviceStart(aggregateID, ioProcID), "AudioDeviceStart")
     }
 
+    /// Stops IO and starts it again on the same device. With tap auto-start, macOS then waits for the
+    /// next audio before running the IO proc, so the output device and the Mac can sleep meanwhile.
+    func rearm() throws {
+        guard aggregateID != .unknown, let ioProcID else { return }
+        try check(AudioDeviceStop(aggregateID, ioProcID), "AudioDeviceStop")
+        try check(AudioDeviceStart(aggregateID, ioProcID), "AudioDeviceStart")
+    }
+
     /// Teardown order: IO proc -> aggregate -> tap. Safe to call more than once.
     public func stop() {
         if aggregateID != .unknown, let ioProcID {
